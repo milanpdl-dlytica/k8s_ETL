@@ -1,0 +1,7 @@
+command to check the current kubernetes conetxt
+--kubectl config get-contexts
+
+
+command to get storage class
+--kubectl get storageclass
+

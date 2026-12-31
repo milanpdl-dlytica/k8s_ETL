@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: create-warehouse-bucket
+  namespace: lakehouse
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: aws-cli
+          image: amazon/aws-cli:2.39.3
+          env:
+            - { name: HOME, value: /tmp }
+            - { name: AWS_REGION, value: us-east-1 }
+            - { name: AWS_ENDPOINT_URL, value: "http://rustfs.lakehouse.svc.cluster.local:9000" }
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: rustfs-credentials, key: RUSTFS_ACCESS_KEY }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: rustfs-credentials, key: RUSTFS_SECRET_KEY }
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              aws configure set default.s3.addressing_style path
+              if aws s3api head-bucket --bucket warehouse 2>/dev/null; then
+                echo "Bucket already exists"
+              else
+                aws s3api create-bucket --bucket warehouse
+                echo "Bucket created"
+              fi
+              echo "hello lakehouse" > /tmp/hello.txt
+              aws s3 cp /tmp/hello.txt s3://warehouse/_test/hello.txt
+              result="$(aws s3 cp s3://warehouse/_test/hello.txt -)"
+              [ "$result" = "hello lakehouse" ]
+              aws s3 rm s3://warehouse/_test/hello.txt
+              echo "PASS: bucket, write, read and delete all work"
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 384Mi }
